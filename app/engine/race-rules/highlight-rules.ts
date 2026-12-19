@@ -84,6 +84,35 @@ export const aboveBollinger: IHighlightRule = {
     },
 };
 
+export const dailySmaCross: IHighlightRule = {
+    id: 'daily-sma-cross',
+    title: 'Crossed a daily SMA',
+    describe: () => {
+        const periods = RaceRulesConfig.dailySmaCross.periods;
+        const words = raceWords(globalConfig.PremarketRace.direction);
+        return (
+            `Yesterday closed ${words.badSide} the daily ${periods.join(', ')} SMA and today the price (the open, after the bell) is ${words.goodSide} it, ` +
+            `with today's price as the latest close. The board colors the row by the longest one crossed (200 orange, 100 dark blue, 50 light blue, 20 yellow): ` +
+            `blinking during the race, solid once the board is final.`
+        );
+    },
+    check: (facts) => {
+        const [longest] = facts.dailySmaCrosses;
+        if (!longest) {
+            return null;
+        }
+        const words = raceWords(facts.direction);
+        return {
+            id: `daily-sma-cross-${longest.period}`,
+            label: `Crossed ${longest.period} SMA`,
+            message:
+                `Yesterday closed at ${facts.previousClose.toFixed(2)}, ${words.badSide} the daily ` +
+                facts.dailySmaCrosses.map((cross) => `${cross.period} SMA (${cross.yesterdaySma.toFixed(2)})`).join(', ') +
+                `. Today ${facts.isAfterBell ? 'opened' : 'trading'} ${formatPct(longest.cushionPct)} ${words.goodSide} the ${longest.period} SMA (${longest.sma.toFixed(2)}).`,
+        };
+    },
+};
+
 export const chartPattern: IHighlightRule = {
     id: 'chart-pattern',
     title: 'Chart pattern breakout',
@@ -118,4 +147,4 @@ export const chartPattern: IHighlightRule = {
     },
 };
 
-export const highlightRules: IHighlightRule[] = [maReclaimed, trendingVolume, aboveBollinger, chartPattern];
+export const highlightRules: IHighlightRule[] = [maReclaimed, trendingVolume, aboveBollinger, dailySmaCross, chartPattern];

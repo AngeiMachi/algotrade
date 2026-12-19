@@ -56,10 +56,34 @@ export interface IRaceFacts {
     bollingerBand: number | null; // daily upper band for long (lower for short), with today's price as the latest close
     bollingerCushionPct: number | null; // price (the open, after the bell) vs that band; positive = outside it
     priorDailyCandles: IDailyCandle[]; // daily candles before today, oldest first (chart patterns)
+    dailySmaCrosses: IDailySmaCross[]; // daily SMAs yesterday closed on the bad side of and the price is past, longest first
+    dailySmaFloor: IDailySmaLevel | null; // the crossed SMA nearest the price: the floor it just jumped
+    dailySmaCeiling: IDailySmaLevel | null; // the nearest daily SMA still on the bad side of the price (above for long)
 
     openingPrice: number | null; // first regular-session bar's open, once the bell rang
     openingGapPct: number | null; // first regular-session bar's open vs yesterday's close, once the bell rang
     openingVsPreviousExtremePct: number | null; // that open vs yesterday's high (long) / low (short)
+}
+
+export interface IDailySmaCross {
+    period: number;
+    yesterdaySma: number; // the line at yesterday's close
+    sma: number; // the line with today's price as the latest close
+    cushionPct: number; // price vs `sma`
+}
+
+export interface IDailySmaLevel {
+    period: number;
+    sma: number; // with today's price as the latest close
+    distanceAtr: number; // how far the price is from it in daily ATRs, always positive
+}
+
+export interface IFloorRating {
+    rating: number; // 0-100
+    floor: IDailySmaLevel;
+    ceiling: IDailySmaLevel | null; // null = no daily SMA above the price
+    floorFactor: number;
+    roomFactor: number;
 }
 
 export interface IElimination {

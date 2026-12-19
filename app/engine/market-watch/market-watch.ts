@@ -11,7 +11,7 @@ import { IQuoteIntervals } from '../../models/quote-data.model';
 import { IDailySmas } from '../race-rules/race-facts';
 import { IPremarketVolumeDay, IRaceFacts } from '../race-rules/race-rule.types';
 import { volumeBadge } from './alert-badges';
-import { IAlertBadge, IMarketAlert, IWatchSignal, IWatchStatus } from './market-watch.types';
+import { IAlertBadge, IMarketAlert, IWatchStatus } from './market-watch.types';
 import * as globalConfig from '../../config/globals.config';
 import { setShine, shineSwitch } from './shine-switch';
 import { watchSignals } from './signals';
@@ -171,25 +171,12 @@ export const describeSignals = () =>
         switchable: !!signal.switchable,
     }));
 
-// The board's group order: a switched-on signal first (hidden while off), then a signal with a lead time until that
-// long after the bell (then it goes last).
-const orderedSignals = (clock: moment.Moment, tradeDate: string, sessionStart: string, shineOn: boolean) => {
-    const bell = moment.tz(`${tradeDate} ${sessionStart}`, 'YYYY-MM-DD HH:mm', 'America/New_York');
-    const rank = (signal: IWatchSignal) => {
-        if (signal.switchable) {
-            return 0;
-        }
-        if (!signal.leadsForMinutes) {
-            return 2;
-        }
-        return clock.isBefore(bell.clone().add(signal.leadsForMinutes(), 'minutes')) ? 1 : 3;
-    };
-    const order = new Map(watchSignals.map((signal) => [signal.id, rank(signal)]));
-    return _.sortBy(
+// The board's group order: a switched-on signal first (hidden while off), then the others in watchSignals order.
+const orderedSignals = (shineOn: boolean) =>
+    _.sortBy(
         describeSignals().filter((signal) => shineOn || !signal.switchable),
-        (signal) => order.get(signal.id)
+        (signal) => (signal.switchable ? 0 : 1)
     );
-};
 
 const scheduleRecompute = () => {
     if (recomputeTimer) {
@@ -269,7 +256,7 @@ const computeState = (): { state: IMarketWatchState; newAlerts: IMarketAlert[] }
             clockIso: clock.toISOString(),
             sessionOpen: clock.format('YYYY-MM-DD') === tradeDate && now >= sessionStart && now < sessionEnd,
             shine: { on: !!shineSince, since: shineSince, loading: historyLoading.size },
-            signals: orderedSignals(clock, tradeDate, sessionStart, !!shineSince),
+            signals: orderedSignals(!!shineSince),
             watching: _.sortBy(watching, 'quote'),
             alerts: _.orderBy(Array.from(alerts.values()), ['timeIso', 'quote'], ['desc', 'asc']),
             volume,

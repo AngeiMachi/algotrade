@@ -71,6 +71,29 @@ export const RaceRulesConfig = {
         stdDevs: 2,
     },
 
+    // "Crossed the daily SMA" highlight: yesterday closed below a daily SMA (the line at yesterday's close) and today the
+    // price (the open, after the bell) is above it (the line with today's price as the latest close). The board colors
+    // the row by the longest SMA crossed, blinking during the race, solid once it is final. Longest first.
+    dailySmaCross: {
+        periods: [200, 100, 50, 20],
+        // "Floor bounce" rating of those stocks (race-rules/floor-rating.ts, the trader's idea Dec 19), 0-100, its own
+        // ordering on the board (the toggle), not part of the race score. The SMA it jumped is the floor, the nearest
+        // daily SMA above the price the ceiling; distances in daily ATRs at the price (the open, after the bell).
+        //   rating = 100 × floor × room
+        //   floor  = 1 up to onFloorAtr above the floor, then e^-((d - onFloorAtr) / spread)², half at halfFloorAtr:
+        //            close to the floor is the signal (it bounces off it), far from it is not a buy however much room.
+        //   room   = r / (r + halfRoomAtr), 1 without a ceiling: a ceiling close above bites hard, and room keeps
+        //            counting all the way up, so open sky beats a far ceiling (AVGO over AMAT, both on the floor).
+        // Dec 17 (all at the open): AVGO 200 +0.16, no ceiling → 100; CRWD 50 +0.05, none → 100; AMAT 20 +0.06,
+        // 50 at 2.4 → 87; QCOM on the floor, ceiling 0.76 → 68 over NBIS +0.56, room 3.3 → 52; AMZN on the floor
+        // but the 50 at 0.2 → 36; MRNA +1.45 off the floor → 0 (it reversed −1 ATR).
+        rating: {
+            onFloorAtr: 0.2,
+            halfFloorAtr: 0.6,
+            halfRoomAtr: 0.35,
+        },
+    },
+
     // "Breakout" / "Near breakout" highlights (race-rules/chart-patterns.ts): classic bullish patterns on the daily
     // chart, drawn from swing highs and lows. Detection only, not back-tested (the trader's call, Oct 17). Distances in
     // daily ATRs at yesterday's close. Reference: AVGO Oct 6, a falling trendline from the September highs broken on

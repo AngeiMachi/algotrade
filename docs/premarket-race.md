@@ -208,6 +208,22 @@ A solid fill is the strong form of a hue.
   (before the line rework): Oct 15, 20 big names:
   only ADBE (symmetrical triangle) and NFLX (falling wedge). Patterns are drawn once per stock and day (cached).
   "Breakout" toggle on the Race and Alerts tabs. Settings in `RaceRulesConfig.chartPatterns`.
+- **Crossed a daily SMA** (row color, not a badge; the trader's idea Dec 19) — yesterday closed below the daily
+  200 / 100 / 50 / 20 SMA (the line at yesterday's close) and today the price (the open, after the bell) is above it
+  (the line with today's price as the latest close). The whole board row takes the color of the longest SMA crossed:
+  200 orange, 100 dark blue, 50 light blue, 20 yellow (a 4 px stripe on the left and a wash). It blinks slowly during
+  the race and stays solid once the board is final. The ticker's tooltip gives the numbers. Dec 17 full run: AVGO and
+  HPE on the 200, BE / CRWD / MRNA on the 50, a dozen on the 20. Settings in `RaceRulesConfig.dailySmaCross`.
+- **Floor bounce rating** (`race-rules/floor-rating.ts`, Dec 19) — the blinking stocks only, 0–100, apart from the
+  race score. The SMA it jumped is the **floor** (the nearest crossed one under the price), the nearest daily
+  20/50/100/200 SMA above the price the **ceiling**; distances in daily ATRs at the price (the open, after the bell).
+  The idea: a stock that hits the floor bounces off it and climbs to the ceiling, so close to the floor is the signal,
+  and the room to the ceiling decides how far it can go.
+  `rating = 100 × floor × room`; floor = 1 up to 0.2 ATR above it (on the floor), then e^-((d − 0.2) / 0.48)², half at
+  0.6 ATR, near zero past 1 ATR (far from the floor is not a buy, whatever the room); room = r ÷ (r + 0.35), 1 without
+  a ceiling (a ceiling close above bites hard, and room keeps counting, so open sky beats a far ceiling). Shown as a
+  pill by the ticker in the row's color (tooltip: floor, ceiling, both factors). The **Floor bounce** toggle shows only
+  these stocks, ordered by the rating (the table and the podium); a column sort still overrides it.
 
 ## The 20 SMA must match the trader's chart
 
@@ -307,10 +323,8 @@ volume, MA reclaimed, Above upper BB, daily trend, Clean/Touched; judged on the 
 never scored passes none; saved apart from the Race tab's), read marks, Desktop and Sound switches, and who each
 signal is watching. The stages of one event (`eventId`: a touch and its hold, a reclaim forming and closing) form one
 row, judged by the latest stage. Calls: Buy setup (popup that stays, chime), Get ready (quiet popup that fades), Avoid
-and Wait (tab only). Alerts of one update are collected for 0.8 s; at most 3 reclaim popups and 3 first-candle popups
-are on screen, the best scores (many stocks reclaim at the same hour close; every first candle lands at 09:35). A
-signal can lead the tab for a while (`leadsForMinutes`): the first candle is listed first until 20 minutes after the
-bell, then last. Clicking a popup opens the tab. Alerts older than 10 minutes on the data clock (rebuilt after a restart) only go to
+and Wait (tab only). Alerts of one update are collected for 0.8 s; at most 3 reclaim popups are on screen, the best
+scores (many stocks reclaim at the same hour close). Clicking a popup opens the tab. Alerts older than 10 minutes on the data clock (rebuilt after a restart) only go to
 the tab. Live, the forming candle of armed stocks is refetched every 20 s, so a touch shows within seconds (IEX prices live).
 Endpoints: `GET /market-watch`; socket `marketWatchUpdate` (state) and `marketAlert` (`{ alert, live }`).
 
@@ -353,21 +367,7 @@ two on XYZ and PANW (346.56 < 347.38 < 347.71), so both are computed: **lost = c
 = closed above its top**, and the 10 SMA from the candles as they are. On a stock traded all night (MU) the two are one
 line. Cost: DAL Oct 20 and S Oct 23 clear the top one candle later, a quieter one, and drop out on volume.
 
-### Signal: green first candle (`first-candle.ts`)
-
-The trader's idea (Oct 17), not back-tested. At 09:35, the stocks on the final board that were healthy pre-market
-(no hourly close through the 20 SMA) and opened above the hourly 20 SMA, whose first 5-minute candle closed above its
-open. A red first candle is out for good; a stock kept on the board under the 20 SMA (e.g. above the daily upper BB)
-is not watched. A stock dismissed on the Race tab never shows in it, nor pops up (the board filters it: the engine
-ignores dismissals). Why: many healthy stocks get smashed in the first 5 minutes, others run so far from the 20 SMA that
-buying is late; the best went up a little and still have room. Rated with the race's own `scoreRacer` on the race's
-facts at the open, with the price moved to the candle's close (gap, SMA, distance follow it), so the distance factor
-decides most. The race's pre-market volume factor is swapped for the first candle's volume against a normal first
-candle (ratio ^ 0.3, between 0.8 and 1.3): unusual volume lifts a stock but never past one much closer to the SMA.
-0.8 ATR or more above the SMA is a "Wait" instead of a buy setup (looser than the race's 0.55: UNH Oct
-15 at 0.61 is the trader's good example). Oct 15: UNH 51 at the open → 27 (+0.18 ATR candle, 0.61 ATR from the
-SMA), ADBE 38 → 1.2 (+0.61 ATR, 1.02 ATR: ran away). The race hands its board with each stock's facts to the market
-watch (`setBoard`), so `IWatchFacts.race` carries them.
+The "green first candle" signal (Oct 17) was removed on Dec 19 at the trader's request.
 
 ### Signal: reclaim of the hourly 20 SMA (`sma-reclaim.ts`)
 

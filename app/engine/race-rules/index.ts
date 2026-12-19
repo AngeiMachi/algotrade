@@ -5,12 +5,14 @@
 //   scoring-rules       → factors multiplied into the 0-100 score that ranks the race
 //   warning-rules       → risks shown to the trader
 //   highlight-rules     → good setups shown to the trader
+//   floor-rating        → the "Floor bounce" ordering of the stocks that crossed a daily SMA
 import { eliminationRules } from './elimination-rules';
 import { qualificationRules } from './qualification-rules';
 import { scoringRules } from './scoring-rules';
 import { warningRules } from './warning-rules';
 import { highlightRules } from './highlight-rules';
 import { keepRules } from './keep-rules';
+import { floorRating } from './floor-rating';
 import { IRuleDescription } from './race-rule.types';
 
 export { keepRules } from './keep-rules';
@@ -19,6 +21,7 @@ export { qualificationRules } from './qualification-rules';
 export { scoringRules, scoreRacer } from './scoring-rules';
 export { warningRules, tradingThroughSma } from './warning-rules';
 export { highlightRules } from './highlight-rules';
+export { floorRating } from './floor-rating';
 export {
     buildRaceFacts,
     averageTrueRangePct,
@@ -41,4 +44,5 @@ export const describeRuleBook = (): IRuleDescription[] => [
     ...scoringRules.map((rule) => ({ kind: 'scoring' as const, title: rule.title, description: rule.describe() })),
     ...warningRules.map((rule) => ({ kind: 'warning' as const, title: rule.title, description: rule.describe() })),
     ...highlightRules.map((rule) => ({ kind: 'highlight' as const, title: rule.title, description: rule.describe() })),
+    { kind: 'highlight' as const, title: floorRating.title, description: floorRating.describe() },
 ];

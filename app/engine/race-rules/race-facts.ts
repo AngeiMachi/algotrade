@@ -4,7 +4,7 @@ import moment from 'moment-timezone';
 import { RaceRulesConfig } from '../../config/race-rules.config';
 import { IQuoteIntervals } from '../../models/quote-data.model';
 import { IDailyCandle } from './chart-patterns';
-import { IHourlyCandleFacts, IPremarketVolumeDay, IRaceFacts, RaceDirection } from './race-rule.types';
+import { IDailySmaCross, IDailySmaLevel, IHourlyCandleFacts, IPremarketVolumeDay, IRaceFacts, RaceDirection } from './race-rule.types';
 
 const NEW_YORK = 'America/New_York';
 
@@ -23,6 +23,7 @@ export interface IRaceFactsInput {
     premarketVolumeHistory: IPremarketVolumeDay[]; // recent sessions' pre-market 5-minute volume
     priorDailyCloses: number[]; // daily closes before today, oldest first
     priorDailyCandles: IDailyCandle[]; // daily candles before today, oldest first (chart patterns)
+    smaDailyCloses: number[]; // enough daily closes before today for the longest daily SMA, oldest first
     intervals: IQuoteIntervals; // 5-minute bars keyed by New York time
     premarketKeys: string[]; // today's pre-market bar keys, sorted
     bellKey: string;
@@ -69,6 +70,7 @@ export const buildRaceFacts = (input: IRaceFactsInput): IRaceFacts => {
 
     const reclaimSmaCushionPct = reclaimSma ? toDirectional(pctFrom(price, reclaimSma)) : null;
 
+    const crosses = dailySmaCrosses(input.smaDailyCloses, price, direction);
     const bollingerBand = dailyBollingerBand(input.priorDailyCloses, price, direction);
     const bollingerCushionPct = bollingerBand ? toDirectional(pctFrom(price, bollingerBand)) : null;
 
@@ -113,6 +115,13 @@ export const buildRaceFacts = (input: IRaceFactsInput): IRaceFacts => {
         bollingerBand,
         bollingerCushionPct,
         priorDailyCandles: input.priorDailyCandles,
+        dailySmaCrosses: crosses,
+        dailySmaFloor: crosses.length > 0 ? nearestLevel(crosses, price, atrPct) : null,
+        dailySmaCeiling: nearestLevel(
+            dailySmaLevels(input.smaDailyCloses, price).filter((level) => toDirectional(price - level.sma) < 0),
+            price,
+            atrPct
+        ),
 
         openingPrice: openingBar ? openingBar.open : null,
         openingGapPct: openingBar ? toDirectional(pctFrom(openingBar.open, previousClose)) : null,
@@ -185,6 +194,35 @@ export const dailyBollingerBand = (priorCloses: number[], price: number, directi
     const mean = _.mean(closes);
     const deviation = Math.sqrt(_.meanBy(closes, (close) => (close - mean) ** 2));
     return direction === 'long' ? mean + stdDevs * deviation : mean - stdDevs * deviation;
+};
+
+// Each daily SMA of dailySmaCross.periods with `price` standing in for today's close, longest first.
+const dailySmaLevels = (priorCloses: number[], price: number) =>
+    RaceRulesConfig.dailySmaCross.periods
+        .filter((period) => priorCloses.length >= period)
+        .map((period) => ({ period, sma: _.mean([..._.takeRight(priorCloses, period - 1), price]) }));
+
+// Daily SMAs yesterday closed on the bad side of (below for long) that `price` is now past, longest first.
+const dailySmaCrosses = (priorCloses: number[], price: number, direction: RaceDirection): IDailySmaCross[] => {
+    const yesterdayClose = _.last(priorCloses);
+    if (yesterdayClose === undefined) {
+        return [];
+    }
+    const toDirectional = (value: number) => (direction === 'long' ? value : -value);
+    return dailySmaLevels(priorCloses, price)
+        .map(({ period, sma }) => ({
+            period,
+            yesterdaySma: _.mean(_.takeRight(priorCloses, period)),
+            sma,
+            cushionPct: toDirectional(((price - sma) / sma) * 100),
+        }))
+        .filter((cross) => toDirectional(yesterdayClose - cross.yesterdaySma) < 0 && cross.cushionPct > 0);
+};
+
+// The level closest to `price`, with its distance in daily ATRs. Null for an empty list.
+const nearestLevel = (levels: { period: number; sma: number }[], price: number, atrPct: number): IDailySmaLevel | null => {
+    const nearest = _.minBy(levels, (level) => Math.abs(price - level.sma));
+    return nearest ? { period: nearest.period, sma: nearest.sma, distanceAtr: (Math.abs(price - nearest.sma) / price) * 100 / atrPct } : null;
 };
 
 const completedCloses = (candles: IHourlyCandleFacts[]) => candles.filter((candle) => candle.complete).map((candle) => candle.close);

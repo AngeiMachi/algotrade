@@ -21,6 +21,8 @@ import {
     IDailyCandle,
     IDailySmas,
     IDailyTrend,
+    IFloorRating,
+    floorRating,
     IPremarketVolumeDay,
     IPriorHourlyCandle,
     IRaceHighlight,
@@ -70,6 +72,7 @@ export interface IRaceEntry {
     relativeVolume: number | null;
     smaTouches: number;
     dailyTrend: IDailyTrend | null;
+    floorRating: IFloorRating | null; // only for stocks that crossed a daily SMA
     lapsInTopThree: number;
     lastCandle: string | null;
     eliminatedAt: string | null;
@@ -105,6 +108,7 @@ interface IRacer {
     dailySmas: IDailySmas | null;
     priorDailyCloses: number[];
     priorDailyCandles: IDailyCandle[];
+    smaDailyCloses: number[];
     priorHourlyCloses: number[];
     priorTradedHourlyCloses: number[];
     yesterdayBelowReclaimSma: IYesterdayBelowSma | null;
@@ -197,6 +201,12 @@ const addRacer = async (quote: string, intervals: IQuoteIntervals, metadata: IQu
                 .filter((candle) => candle.date < quoteUtils.getCurrentTradingDate()),
             RaceRulesConfig.chartPatterns.lookbackDays
         ).map(({ date, open, high, low, close }) => ({ date, open, high, low, close })),
+        smaDailyCloses: _.takeRight(
+            (metadata.fullYearDailyHistory || []).filter(
+                (candle) => moment(candle.datetime).tz(NEW_YORK).format('YYYY-MM-DD') < quoteUtils.getCurrentTradingDate()
+            ),
+            Math.max(...RaceRulesConfig.dailySmaCross.periods)
+        ).map((candle) => candle.close),
         priorHourlyCloses: priorHourlyCandles.map((candle) => candle.close),
         priorTradedHourlyCloses: priorHourlyCandles.filter((candle) => candle.traded).map((candle) => candle.close),
         yesterdayBelowReclaimSma: yesterdayOpenedBelowSma(
@@ -493,6 +503,7 @@ const evaluateRacer = (racer: IRacer, premarketKeys: string[], bellKey: string, 
         premarketVolumeHistory: racer.premarketVolumeHistory,
         priorDailyCloses: racer.priorDailyCloses,
         priorDailyCandles: racer.priorDailyCandles,
+        smaDailyCloses: racer.smaDailyCloses,
         intervals: racer.intervals,
         premarketKeys,
         bellKey,
@@ -513,6 +524,7 @@ const evaluateRacer = (racer: IRacer, premarketKeys: string[], bellKey: string, 
         relativeVolume: facts.relativeVolume,
         smaTouches: facts.smaTouches,
         dailyTrend: dailyTrend(racer.dailySmas, facts.openingPrice ?? facts.price),
+        floorRating: floorRating.rate(facts),
         lastCandle: facts.lastCandle,
     });
 
@@ -579,6 +591,7 @@ const emptyEntry = (racer: Pick<IRacer, 'quote' | 'previousClose' | 'dailySmas' 
     relativeVolume: null,
     smaTouches: 0,
     dailyTrend: dailyTrend(racer.dailySmas, null),
+    floorRating: null,
     lapsInTopThree: racer.lapsInTopThree,
     lastCandle: null,
     eliminatedAt: null,
